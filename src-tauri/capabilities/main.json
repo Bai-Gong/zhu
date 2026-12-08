@@ -1,0 +1,7 @@
+{
+  "$schema":"../gen/schemas/desktop-schema.json",
+  "identifier":"main",
+  "description":"当前工作台的系统文件选择器",
+  "windows":["main"],
+  "permissions":["core:default","dialog:allow-open","dialog:allow-save"]
+}

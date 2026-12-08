@@ -1,0 +1,13 @@
+[package]
+name = "baigong-zhu"
+version = "0.1.0"
+description = "百工·筑，中文出版排版工作台"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tempfile = "3"
