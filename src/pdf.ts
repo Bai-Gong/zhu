@@ -4,7 +4,8 @@ import {
 } from 'pdf-lib'
 import { paperColor, paperInk, river } from './artwork'
 import { fontFiles } from './fonts'
-import type { PageLayout, TextRun, Weight } from './layout'
+import type { DocumentLayout, PageLayout, TextRun, Weight } from './layout'
+import { unpackWoff } from './woff'
 
 const point = (px: number) => px * 72 / 96
 const color = (hex: string) => {
@@ -13,10 +14,11 @@ const color = (hex: string) => {
 }
 const ink = Object.fromEntries(Object.entries(paperInk).map(([name, hex]) => [name, color(hex)]))
 
-async function fontData(weight: Weight): Promise<ArrayBuffer> {
+async function fontData(weight: Weight): Promise<Uint8Array> {
   const response = await fetch(fontFiles[weight])
   if (!response.ok) throw new Error('无法读取随应用安装的中文字库。')
-  return response.arrayBuffer()
+  const buffer = await response.arrayBuffer()
+  return typeof DecompressionStream === 'function' ? unpackWoff(buffer) : new Uint8Array(buffer)
 }
 
 function mergeRuns(runs: TextRun[]): TextRun[] {
@@ -33,7 +35,7 @@ function mergeRuns(runs: TextRun[]): TextRun[] {
   return result
 }
 
-export async function makePdf(layout: PageLayout, title: string): Promise<Uint8Array> {
+export async function makePdf(layout: DocumentLayout, title: string): Promise<Uint8Array> {
   if (layout.overflow) throw new Error('页面内容溢出。请减小字号、行距或页边距。')
 
   const pdf = await PDFDocument.create()
@@ -41,8 +43,7 @@ export async function makePdf(layout: PageLayout, title: string): Promise<Uint8A
   pdf.setTitle(title)
   pdf.setCreator('百工·筑')
   pdf.setLanguage('zh-CN')
-  const page = pdf.addPage([point(layout.width), point(layout.height)])
-  const weights = Array.from(new Set(layout.runs.map((run) => run.weight)))
+  const weights = Array.from(new Set(layout.pages.flatMap((page) => page.runs.map((run) => run.weight))))
   const fonts = new Map<Weight, PDFFont>(await Promise.all(weights.map(async (weight) =>
     [weight, await pdf.embedFont(await fontData(weight), {
       subset: true,
@@ -51,16 +52,23 @@ export async function makePdf(layout: PageLayout, title: string): Promise<Uint8A
   )))
   const supported = new Map(Array.from(fonts, ([weight, font]) => [weight, new Set(font.getCharacterSet())]))
   const missing = new Set<string>()
-  for (const run of layout.runs) {
-    const available = supported.get(run.weight)
-    for (const character of run.text) {
-      if (!available?.has(character.codePointAt(0)!)) missing.add(character)
+  for (const page of layout.pages) {
+    for (const run of page.runs) {
+      const available = supported.get(run.weight)
+      for (const character of run.text) {
+        if (!available?.has(character.codePointAt(0)!)) missing.add(character)
+      }
     }
   }
   if (missing.size > 0) {
     throw new Error(`随应用安装的字体缺少这些字符：${Array.from(missing).slice(0, 8).join(' ')}。请替换后再导出。`)
   }
+  for (const page of layout.pages) drawPage(pdf, page, fonts)
+  return pdf.save()
+}
 
+function drawPage(pdf: PDFDocument, layout: PageLayout, fonts: ReadonlyMap<Weight, PDFFont>) {
+  const page = pdf.addPage([point(layout.width), point(layout.height)])
   const y = (fromTop: number) => point(layout.height - fromTop)
   page.drawRectangle({ x: 0, y: 0, width: point(layout.width), height: point(layout.height), color: color(paperColor) })
   for (const rule of layout.rules) {
@@ -95,6 +103,4 @@ export async function makePdf(layout: PageLayout, title: string): Promise<Uint8A
       setTextMatrix(1, 0, 0, 1, point(run.x), y(run.baseline)), showText(font.encodeText(run.text)))
   }
   page.pushOperators(endText())
-
-  return pdf.save()
 }

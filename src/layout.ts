@@ -30,12 +30,19 @@ export interface Box {
 }
 
 export interface PageLayout {
+  number: number
   width: number
   height: number
   margin: number
   runs: TextRun[]
   rules: Rule[]
   illustration: Box | null
+  overflow: boolean
+  bodyLines: number
+}
+
+export interface DocumentLayout {
+  pages: PageLayout[]
   overflow: boolean
   bodyLines: number
 }
@@ -99,6 +106,7 @@ interface PositionedLine {
   pieces: Piece[]
   width: number
   text: string
+  paragraph: number
 }
 
 function needsGap(left: string, right: string): boolean {
@@ -134,17 +142,18 @@ export function setLines(
 ): PositionedLine[] {
   const result: PositionedLine[] = []
   const spaceWidth = measure(' ', style.size, style.weight).width
-  for (const paragraph of text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n')) {
-    let line = { pieces: [] as Piece[], width: 0, text: '' }
+  const paragraphs = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n')
+  for (const [paragraph, content] of paragraphs.entries()) {
+    let line: PositionedLine = { pieces: [], width: 0, text: '', paragraph }
     let last = ''
     let spaces = ''
     const seal = () => {
       result.push(line)
-      line = { pieces: [], width: 0, text: '' }
+      line = { pieces: [], width: 0, text: '', paragraph }
       last = ''
       spaces = ''
     }
-    for (const atom of units(paragraph)) {
+    for (const atom of units(content)) {
       const atomText = atom.segments.join('')
       if (isSpace(atomText)) {
         if (line.text) spaces += atomText
@@ -170,56 +179,112 @@ export function setLines(
   return result
 }
 
-export function composePage(source: Manuscript, measure: Measure): PageLayout {
+function cutPage(lines: PositionedLine[], from: number, capacity: number): number {
+  const to = Math.min(from + capacity, lines.length)
+  if (capacity < 2 || to === lines.length || lines[to - 1].paragraph !== lines[to].paragraph) return to
+  const paragraph = lines[to].paragraph
+  let start = to - 1
+  while (start > from && lines[start - 1].paragraph === paragraph) start -= 1
+  const stayed = to - start
+  const nextHasOne = to + 1 === lines.length || lines[to + 1].paragraph !== paragraph
+
+  // Prefer moving the first or last isolated line when this page can still hold text.
+  if (stayed === 1 && start > from) return start
+  if (nextHasOne && stayed > 2) return to - 1
+  if (nextHasOne && stayed === 2 && start > from) return start
+  return to
+}
+
+export function composeDocument(source: Manuscript, measure: Measure): DocumentLayout {
   const [widthMm, heightMm] = pageFormats[source.paper]
   const width = mm(widthMm)
   const height = mm(heightMm)
   const margin = mm(source.marginMm)
   const frame = width - margin * 2
-  const runs: TextRun[] = []
-  const rules: Rule[] = []
-  let y = margin
-  let overflow = false
   const floor = height - margin - mm(9)
-  const rule = (position: number) => rules.push({ x1: margin, x2: width - margin, y: position })
+  const baseStyle: TextStyle = { size: pt(source.sizePt), weight: 400, ink: 'ink' }
+  const captionStyle: TextStyle = { size: pt(8), weight: 400, ink: 'green' }
+  const flow = (value: string, style: TextStyle, emphasis = false) =>
+    value ? setLines(value, frame, style, measure, source.autoSpacing, emphasis) : []
+  const fontBox = (style: TextStyle) => measure('筑', style.size, style.weight)
+  const body = flow(source.body, baseStyle, source.emphasizeLatin)
+  while (body.length > 0 && !body.at(-1)?.text) body.pop()
+  const { ascent, descent } = fontBox(baseStyle)
+  const lineHeight = baseStyle.size * source.leading
+  const bodyFontHeight = ascent + descent
+  const artHeight = Math.min(mm(63), frame * 0.49)
+  const captionBox = fontBox(captionStyle)
+  const reserveArt = mm(6) + artHeight + mm(4) + captionBox.ascent + captionBox.descent
+  const pages: PageLayout[] = []
+  let cursor = 0
 
-  function write(
-    field: TextRun['field'], value: string, style: TextStyle, leading: number, emphasizeLatin = false,
-  ): number {
-    if (!value) return 0
-    const lines = setLines(value, frame, style, measure, source.autoSpacing, emphasizeLatin)
-    const { ascent, descent } = measure(value[0] || '筑', style.size, style.weight)
-    for (const line of lines) {
-      if (y + ascent + descent > floor || line.width > frame + 0.1) overflow = true
-      for (const piece of line.pieces) runs.push({
-        ...piece.style, text: piece.text, x: margin + piece.x, baseline: y + ascent, width: piece.width, field,
-      })
-      y += style.size * leading
+  do {
+    const number = pages.length + 1
+    const first = number === 1
+    const runs: TextRun[] = []
+    const rules: Rule[] = []
+    let overflow = false
+    let y = margin
+    let illustration: Box | null = null
+    const rule = (position: number) => rules.push({ x1: margin, x2: width - margin, y: position })
+    const write = (field: TextRun['field'], lines: PositionedLine[], style: TextStyle, leading: number) => {
+      const { ascent: top, descent: bottom } = fontBox(style)
+      for (const line of lines) {
+        if (line.pieces.length && (y + top + bottom > floor + 0.1 || line.width > frame + 0.1)) overflow = true
+        for (const piece of line.pieces) runs.push({
+          ...piece.style, text: piece.text, x: margin + piece.x, baseline: y + top, width: piece.width, field,
+        })
+        y += style.size * leading
+      }
     }
-    return lines.length
-  }
 
-  write('running', source.running, { size: pt(8), weight: 700, ink: 'green' }, 1.5)
-  rule(y + mm(2))
-  y += mm(9)
-  write('title', source.title, { size: pt(source.sizePt * 2.35), weight: 700, ink: 'ink' }, 1.24)
-  if (source.title) y += mm(1)
-  write('subtitle', source.subtitle.toLocaleUpperCase('en-US'), { size: pt(9), weight: 700, ink: 'accent' }, 1.35)
-  rule(y + mm(3))
-  y += mm(11)
-  const bodyLines = write('body', source.body, { size: pt(source.sizePt), weight: 400, ink: 'ink' }, source.leading, source.emphasizeLatin)
+    const runningStyle: TextStyle = { size: pt(8), weight: 700, ink: 'green' }
+    write('running', flow(source.running, runningStyle), runningStyle, 1.5)
+    rule(y + mm(2))
+    y += mm(9)
+    if (first) {
+      const titleStyle: TextStyle = { size: pt(source.sizePt * 2.35), weight: 700, ink: 'ink' }
+      const subtitleStyle: TextStyle = { size: pt(9), weight: 700, ink: 'accent' }
+      write('title', flow(source.title, titleStyle), titleStyle, 1.24)
+      if (source.title) y += mm(1)
+      write('subtitle', flow(source.subtitle.toLocaleUpperCase('en-US'), subtitleStyle), subtitleStyle, 1.35)
+      rule(y + mm(3))
+      y += mm(11)
+    }
 
-  let illustration: Box | null = null
-  if (source.includeRiver) {
-    y += mm(6)
-    illustration = { x: margin, y, width: frame, height: Math.min(mm(63), frame * 0.49) }
-    y += illustration.height + mm(4)
-    write('caption', '图 1　清晨的河湾与旧水闸', { size: pt(8), weight: 400, ink: 'green' }, 1.4)
-  }
-  rule(height - margin - mm(4))
-  const folioStyle: TextStyle = { size: pt(8), weight: 400, ink: 'green' }
-  const folio = '01'
-  const folioWidth = measure(folio, folioStyle.size, folioStyle.weight).width
-  runs.push({ ...folioStyle, text: folio, width: folioWidth, x: width - margin - folioWidth, baseline: height - margin + mm(1), field: 'folio' })
-  return { width, height, margin, runs, rules, illustration, overflow, bodyLines }
+    const withArt = first && source.includeRiver
+    const artSpace = withArt ? reserveArt : 0
+    const bodyRoom = floor - y
+    const capacity = withArt
+      ? Math.floor((bodyRoom - artSpace + 0.001) / lineHeight)
+      : Math.floor((bodyRoom - bodyFontHeight + 0.001) / lineHeight) + 1
+    if (!first) {
+      while (cursor < body.length && !body[cursor].text) cursor += 1
+    }
+    const blocked = !first && capacity <= 0 && cursor < body.length
+    if (blocked) overflow = true
+
+    const end = cutPage(body, cursor, Math.max(0, capacity))
+    let visibleEnd = end
+    while (visibleEnd > cursor && !body[visibleEnd - 1].text) visibleEnd -= 1
+    const visible = body.slice(cursor, visibleEnd)
+    const bodyLines = visible.filter((line) => line.text).length
+    write('body', visible, baseStyle, source.leading)
+    cursor = blocked ? body.length : end
+
+    if (withArt) {
+      y += mm(6)
+      illustration = { x: margin, y, width: frame, height: artHeight }
+      y += artHeight + mm(4)
+      write('caption', flow('图 1　清晨的河湾与旧水闸', captionStyle), captionStyle, 1.4)
+    }
+    rule(height - margin - mm(4))
+    const folio = String(number).padStart(2, '0')
+    const folioWidth = measure(folio, captionStyle.size, captionStyle.weight).width
+    runs.push({ ...captionStyle, text: folio, width: folioWidth, x: width - margin - folioWidth,
+      baseline: height - margin + mm(1), field: 'folio' })
+    pages.push({ number, width, height, margin, runs, rules, illustration, overflow, bodyLines })
+  } while (cursor < body.length)
+
+  return { pages, overflow: pages.some((page) => page.overflow), bodyLines: pages.reduce((count, page) => count + page.bodyLines, 0) }
 }

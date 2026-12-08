@@ -129,6 +129,8 @@ button.publish-button:not(:disabled):hover { background: #b4d3c4; }
 .toolbar-spacer { flex: 1; }
 .dimensions { margin-left: 9px; border-left: 1px solid #515154; padding-left: 10px; color: var(--muted);
   font: 11px var(--fang-font-mono, monospace); }
+.page-navigation { display: flex; align-items: center; margin-left: 8px; padding-left: 6px; border-left: 1px solid #515154; }
+.page-navigation output { min-width: 46px; text-align: center; font: 11px var(--fang-font-mono, monospace); }
 .zoom-value { min-width: 45px; color: var(--text); font: 11px var(--fang-font-mono, monospace); }
 .ruler-h {
   grid-column: 1 / -1;
@@ -173,15 +175,18 @@ button.publish-button:not(:disabled):hover { background: #b4d3c4; }
 .river-ripple { height: 1px; background: #b6c2aa; }
 .loading { color: var(--muted); margin: auto; }
 
-.page-strip { display: flex; gap: 23px; border-top: 1px solid var(--edge); padding: 7px 14px; background: var(--panel); align-items: start; }
+.page-strip { display: flex; min-width: 0; gap: 20px; border-top: 1px solid var(--edge); padding: 7px 14px 3px; background: var(--panel); align-items: start; }
 .page-strip-title { display: grid; gap: 4px; white-space: nowrap; }
 .page-strip-title b { font-size: 12px; }
 .page-strip-title small { font-size: 11px; color: var(--muted); }
-.page-card { display: grid; justify-items: center; gap: 3px; color: var(--accent); padding: 2px 4px;
+.page-strip-items { display: flex; min-width: 0; width: 100%; align-items: start; gap: 7px; overflow-x: auto; scrollbar-width: thin; }
+.page-card { display: grid; flex: none; justify-items: center; gap: 3px; color: var(--muted); padding: 2px 4px;
   font: 10px var(--fang-font-mono, monospace); }
+.page-card[aria-current='page'] { color: var(--accent); }
+.page-card[aria-current='page'] .mini-paper { box-shadow: 0 0 0 1px var(--accent); }
 .mini-paper {
   display: grid; position: relative; padding: 5px; height: 64px; width: 45px; align-content: start; gap: 3px; overflow: hidden;
-  background: var(--paper); color: #2d4038; box-shadow: 0 0 0 1px var(--accent);
+  background: var(--paper); color: #2d4038; box-shadow: 0 0 0 1px var(--edge);
 }
 .mini-paper strong { font: 700 5px 'Zhu Serif',serif; white-space: nowrap; overflow: hidden; }
 .mini-paper i { display: block; height: 1px; width: 100%; background: #92a89d; }

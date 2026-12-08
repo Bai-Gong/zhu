@@ -1,13 +1,13 @@
 import {
-  AlertTriangle, Check, Download, FileText, FolderOpen, Grid3X3, Image, MousePointer2,
+  AlertTriangle, Check, ChevronLeft, ChevronRight, Download, FileText, FolderOpen, Grid3X3, Image, MousePointer2,
   Plus, Minus, Save, Type, ZoomIn,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { paperInk, river } from './artwork'
 import { desktop, openProjectOnDesktop, saveBytes } from './desktop'
 import { createMeasure, loadTypesettingFonts } from './fonts'
-import { composePage, type Measure, type PageLayout } from './layout'
-import { emptyManuscript, mm, pageFormats, parseManuscript, sample, type Manuscript, type TextField } from './model'
+import { composeDocument, type Measure, type PageLayout } from './layout'
+import { emptyManuscript, manuscriptBodyLimit, mm, pageFormats, parseManuscript, sample, type Manuscript, type TextField } from './model'
 
 const storageKey = 'baigong.zhu.document.v1'
 const fieldLabels: Record<TextField, string> = { running: '页眉', title: '标题', subtitle: '英文副题', body: '正文' }
@@ -45,7 +45,8 @@ function Paper({ layout, guide, spacing, measure, onEdit }: {
 }) {
   const { width, height, margin, illustration } = layout
   return (
-    <article className="paper" lang="zh-CN" aria-label="一页出版校样" style={{ width, height }}>
+    <article className="paper" lang="zh-CN" aria-label={`第 ${layout.number} 页出版校样`}
+      data-page={layout.number} style={{ width, height }}>
       {guide && <div className="page-grid" aria-hidden="true" style={{ inset: margin, backgroundSize: `${mm(spacing)}px ${mm(spacing)}px` }} />}
       {layout.rules.map(({ x1, x2, y }, index) => (
         <i key={index} className="paper-rule" aria-hidden="true" style={{ left: x1, top: y, width: x2 - x1 }} />
@@ -104,6 +105,39 @@ function IconButton({ label, children, active, onClick, disabled }: {
     disabled={disabled} onClick={onClick}>{children}</button>
 }
 
+function PageStrip({ pages, current, title, running, onSelect }: {
+  pages: readonly PageLayout[]
+  current: number
+  title: string
+  running: string
+  onSelect(index: number): void
+}) {
+  const activePage = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    activePage.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [current])
+
+  return (
+    <div className="page-strip">
+      <div className="page-strip-title"><b>页面</b><small>{pages.length} 页</small></div>
+      <nav className="page-strip-items" aria-label="页面缩略图">
+        {pages.map((page, index) => {
+          const active = current === index
+          return <button type="button" key={page.number} className="page-card" aria-current={active ? 'page' : undefined}
+            aria-label={`第 ${page.number} 页`} ref={active ? activePage : undefined} onClick={() => onSelect(index)}>
+            <span aria-hidden="true" className="mini-paper">
+              <strong>{(index === 0 ? title : running) || '筑'}</strong>
+              {Array.from({ length: Math.min(page.illustration ? 4 : 10, page.bodyLines) }, (_, line) => <i key={line} />)}
+              {page.illustration && <RiverArtwork />}
+            </span>
+            <span>{String(page.number).padStart(2, '0')}</span>
+          </button>
+        })}
+      </nav>
+    </div>
+  )
+}
+
 function Rulers({ width, height, zoom, x, y }: { width: number; height: number; zoom: number; x: number; y: number }) {
   const marks = (dimension: number) => Array.from({ length: Math.floor(dimension / 2) + 1 }, (_, index) => index * 2)
   return <>
@@ -126,15 +160,27 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<'layout' | 'preflight'>('layout')
   const [selectedField, setSelectedField] = useState<TextField>('body')
+  const [selectedPage, setSelectedPage] = useState(0)
   const [zoomMode, setZoomMode] = useState<number | 'fit'>('fit')
   const [fitZoom, setFitZoom] = useState(0.77)
   const [viewport, setViewport] = useState({ width: 0, height: 0, left: 0, top: 0 })
   const stage = useRef<HTMLDivElement>(null)
   const importer = useRef<HTMLInputElement>(null)
   const fields = useRef<Partial<Record<TextField, HTMLInputElement | HTMLTextAreaElement>>>({})
-  const layout = useMemo(() => measure ? composePage(manuscript, measure) : null, [manuscript, measure])
+  const layout = useMemo(() => measure ? composeDocument(manuscript, measure) : null, [manuscript, measure])
+  const pageCount = layout?.pages.length ?? 1
+  const pageIndex = Math.min(selectedPage, pageCount - 1)
+  const page = layout?.pages[pageIndex]
   const zoom = zoomMode === 'fit' ? fitZoom : zoomMode
   const [width, height] = pageFormats[manuscript.paper]
+
+  useEffect(() => {
+    setSelectedPage((previous) => Math.min(previous, pageCount - 1))
+  }, [pageCount])
+
+  useEffect(() => {
+    stage.current?.scrollTo(0, 0)
+  }, [pageIndex])
 
   useEffect(() => {
     let active = true
@@ -178,6 +224,7 @@ export function App() {
 
   function openText(text: string) {
     setManuscript(parseManuscript(text))
+    setSelectedPage(0)
     setMode('layout')
     setError('')
     setNotice('工程已打开')
@@ -218,7 +265,7 @@ export function App() {
       const { makePdf } = await import('./pdf')
       const document = await makePdf(layout, manuscript.name)
       if (await saveBytes(manuscript.name, 'pdf', document)) {
-        setNotice('PDF 已导出，中文字可选中复制')
+        setNotice(`PDF 已导出，共 ${layout.pages.length} 页，中文字可选中复制`)
       }
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : String(problem))
@@ -229,6 +276,7 @@ export function App() {
 
   function resetDocument(next: Manuscript) {
     setManuscript(next)
+    setSelectedPage(0)
     setZoomMode('fit')
     setMode('layout')
     setError('')
@@ -281,8 +329,13 @@ export function App() {
         </nav>
         <section className="editor" aria-label="页面与标尺">
           <div className="canvas-toolbar">
-            <span><FileText size={14} /><b>{manuscript.paper} 单页</b></span>
+            <span><FileText size={14} /><b>{manuscript.paper}</b></span>
             <span className="dimensions">{width} × {height} mm</span>
+            <div className="page-navigation" aria-label="校样翻页">
+              <IconButton label="上一页" disabled={pageIndex === 0} onClick={() => setSelectedPage(pageIndex - 1)}><ChevronLeft size={15} /></IconButton>
+              <output aria-label="当前页码">{pageIndex + 1} / {pageCount}</output>
+              <IconButton label="下一页" disabled={pageIndex + 1 >= pageCount} onClick={() => setSelectedPage(pageIndex + 1)}><ChevronRight size={15} /></IconButton>
+            </div>
             <span className="toolbar-spacer" />
             <IconButton label="缩小" onClick={() => scaleBy(0.9)}><Minus size={14} /></IconButton>
             <button className="zoom-value" onClick={() => setZoomMode('fit')} title="适合窗口">{Math.round(zoom * 100)}%</button>
@@ -293,20 +346,14 @@ export function App() {
             const element = event.currentTarget
             setViewport({ width: element.clientWidth, height: element.clientHeight, left: element.scrollLeft, top: element.scrollTop })
           }}>
-            {layout && measure ? <div className="page-size" style={{ width: layout.width * zoom, height: layout.height * zoom }}>
+            {page && measure ? <div className="page-size" style={{ width: page.width * zoom, height: page.height * zoom }}>
               <div className="paper-transform" style={{ transform: `scale(${zoom})` }}>
-                <Paper layout={layout} guide={showGuides} spacing={manuscript.gridMm} measure={measure} onEdit={editField} />
+                <Paper layout={page} guide={showGuides} spacing={manuscript.gridMm} measure={measure} onEdit={editField} />
               </div>
             </div> : <p className="loading">正在加载排版字体…</p>}
           </div>
-          <div className="page-strip">
-            <div className="page-strip-title"><b>页面</b><small>1 页</small></div>
-            <button type="button" className="page-card" aria-current="page" aria-label="第 1 页" onClick={() => setZoomMode('fit')}>
-              <span aria-hidden="true" className="mini-paper"><strong>{manuscript.title || '未命名版面'}</strong>
-                <i /><i /><i />{manuscript.includeRiver && <RiverArtwork />}</span>
-              <span>01</span>
-            </button>
-          </div>
+          <PageStrip pages={layout?.pages ?? []} current={pageIndex} title={manuscript.title}
+            running={manuscript.running} onSelect={setSelectedPage} />
         </section>
         <aside className="inspector" aria-label="版面属性">
           <div className="inspector-tabs">
@@ -346,7 +393,7 @@ export function App() {
                   aria-pressed={field === selectedField} onClick={() => editField(field)}>{fieldLabels[field]}</button>)}
               </div>
               {selectedField === 'body' ? <label className="text-field"><span>正文</span><textarea ref={(node) => { fields.current.body = node ?? undefined }}
-                value={manuscript.body} maxLength={8_000} rows={8} onChange={(event) => change('body', event.currentTarget.value)} /></label>
+                value={manuscript.body} maxLength={manuscriptBodyLimit} rows={8} onChange={(event) => change('body', event.currentTarget.value)} /></label>
                 : <label className="text-field"><span>{fieldLabels[selectedField]}</span><input ref={(node) => { fields.current[selectedField] = node ?? undefined }}
                   value={manuscript[selectedField]} maxLength={200} onChange={(event) => change(selectedField, event.currentTarget.value)} /></label>}
             </Panel>
@@ -354,8 +401,9 @@ export function App() {
             <Panel title="页面检查">
               <p className={layout?.overflow ? 'check-failed' : 'check-passed'}>{layout?.overflow ? <AlertTriangle size={16} /> : <Check size={16} />}
                 {layout?.overflow ? '内容已超出页面' : '内容位于页边距内'}</p>
-              <dl className="audit"><dt>纸张尺寸</dt><dd>{width} × {height} mm</dd><dt>正文</dt><dd>{layout?.bodyLines ?? 0} 行</dd>
-                <dt>页面数量</dt><dd>1 页</dd><dt>标点避头尾</dt><dd>已启用</dd><dt>中英文留隙</dt><dd>{manuscript.autoSpacing ? '已启用' : '关闭'}</dd></dl>
+              <dl className="audit"><dt>纸张尺寸</dt><dd>{width} × {height} mm</dd><dt>当前页正文</dt><dd>{page?.bodyLines ?? 0} 行</dd>
+                <dt>全文正文</dt><dd>{layout?.bodyLines ?? 0} 行</dd><dt>页面数量</dt><dd>{pageCount} 页</dd>
+                <dt>标点避头尾</dt><dd>已启用</dd><dt>中英文留隙</dt><dd>{manuscript.autoSpacing ? '已启用' : '关闭'}</dd></dl>
               {layout?.overflow && <button type="button" onClick={() => editField('body')}>返回编辑正文</button>}
             </Panel>
             <Panel title="导出设置">
@@ -367,7 +415,7 @@ export function App() {
         </aside>
       </div>
       <footer className="status-bar">
-        <span>第 1 页 · {manuscript.paper} 单页</span>
+        <span>第 {pageIndex + 1} / {pageCount} 页 · {manuscript.paper}</span>
         <span className={error || layout?.overflow ? 'warning' : ''} role="status">
           {error || notice || (layout?.overflow ? '内容溢出，导出前请调整页面' : '本机自动保存')}
         </span>

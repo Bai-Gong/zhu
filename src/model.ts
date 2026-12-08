@@ -20,6 +20,7 @@ export interface Manuscript {
 }
 
 export const pageFormats = { A5: [148, 210], A4: [210, 297] } as const
+export const manuscriptBodyLimit = 8_000
 export const mm = (value: number) => value * 96 / 25.4
 export const pt = (value: number) => value * 96 / 72
 
@@ -53,8 +54,8 @@ export function parseManuscript(text: string): Manuscript {
     || typeof subtitle !== 'string' || typeof body !== 'string') {
     throw new Error('筑工程的文字或版本信息不完整。')
   }
-  if (name.length > 64 || running.length > 200 || title.length > 200 || subtitle.length > 200 || body.length > 8_000) {
-    throw new Error('工程中的文字超过当前单页版面支持的长度。')
+  if (name.length > 64 || running.length > 200 || title.length > 200 || subtitle.length > 200 || body.length > manuscriptBodyLimit) {
+    throw new Error('工程中的文字超过当前支持的长度。')
   }
   const numeric = (input: number | undefined, fallback: number, min: number, max: number) =>
     typeof input === 'number' && Number.isFinite(input) ? numberIn(input, min, max) : fallback
