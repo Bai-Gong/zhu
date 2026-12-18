@@ -333,7 +333,18 @@ export function App() {
             <span className="dimensions">{width} × {height} mm</span>
             <div className="page-navigation" aria-label="校样翻页">
               <IconButton label="上一页" disabled={pageIndex === 0} onClick={() => setSelectedPage(pageIndex - 1)}><ChevronLeft size={15} /></IconButton>
-              <output aria-label="当前页码">{pageIndex + 1} / {pageCount}</output>
+              <input aria-label="当前页码" inputMode="numeric" key={pageIndex} defaultValue={pageIndex + 1}
+                onFocus={event => event.currentTarget.select()}
+                onKeyDown={event => {
+                  if (event.key === 'Escape') event.currentTarget.value = String(pageIndex + 1)
+                  if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+                }}
+                onBlur={event => {
+                  const value = event.currentTarget.value.trim()
+                  if (/^\d+$/.test(value)) setSelectedPage(Math.max(0, Math.min(pageCount - 1, Number(value) - 1)))
+                  event.currentTarget.value = String(pageIndex + 1)
+                }} />
+              <output aria-label="总页数">/ {pageCount}</output>
               <IconButton label="下一页" disabled={pageIndex + 1 >= pageCount} onClick={() => setSelectedPage(pageIndex + 1)}><ChevronRight size={15} /></IconButton>
             </div>
             <span className="toolbar-spacer" />

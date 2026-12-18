@@ -130,7 +130,8 @@ button.publish-button:not(:disabled):hover { background: #b4d3c4; }
 .dimensions { margin-left: 9px; border-left: 1px solid #515154; padding-left: 10px; color: var(--muted);
   font: 11px var(--fang-font-mono, monospace); }
 .page-navigation { display: flex; align-items: center; margin-left: 8px; padding-left: 6px; border-left: 1px solid #515154; }
-.page-navigation output { min-width: 46px; text-align: center; font: 11px var(--fang-font-mono, monospace); }
+.page-navigation input { width: 4em; background: transparent; color: inherit; text-align: center; border: 1px solid #515154; }
+.page-navigation output { min-width: 28px; text-align: center; font: 11px var(--fang-font-mono, monospace); }
 .zoom-value { min-width: 45px; color: var(--text); font: 11px var(--fang-font-mono, monospace); }
 .ruler-h {
   grid-column: 1 / -1;
