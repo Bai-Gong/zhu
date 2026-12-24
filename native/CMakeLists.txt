@@ -10,9 +10,9 @@ target_link_libraries(proof PUBLIC Fang::Quick)
 if(MSVC)
     target_compile_options(proof PRIVATE /utf-8)
 endif()
-qt_add_resources(proof fonts BIG_RESOURCES PREFIX /fonts BASE ../src/assets FILES
-    ../src/assets/ZhuSerif-Regular.woff ../src/assets/ZhuSerif-Bold.woff ../src/assets/OFL.txt)
-fang_desktop(Zhu NAME "百工·筑" ICON ../src-tauri/icons/icon
+qt_add_resources(proof fonts BIG_RESOURCES PREFIX /fonts BASE assets FILES
+    assets/ZhuSerif-Regular.woff assets/ZhuSerif-Bold.woff assets/OFL.txt)
+fang_desktop(Zhu NAME "百工·筑" ICON assets/icon
     SOURCES src/main.cpp QML Main.qml LIBRARIES proof)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test Pdf)

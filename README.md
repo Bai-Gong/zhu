@@ -6,6 +6,10 @@
 
 属于「百工」项目集群，约定参见上级目录 [AGENTS.md](../AGENTS.md)。
 
+## Qt 桌面预览
+
+[构建、使用与验证](native/README.md) · Qt Quick、QML、C++20。排版与 PDF 导出使用随附字体。字体和许可与应用一起打包。以下保留原有 Tauri 版本的说明。
+
 ## 本机开发
 
 需要 Node.js 22.12+、Rust 和 Tauri 的平台编译环境。仓库自带坊的固定 npm 包，独立检出后可直接安装。
