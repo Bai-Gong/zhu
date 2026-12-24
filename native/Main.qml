@@ -14,7 +14,7 @@ Workspace {
     property real zoom: 0
     property string notice: ""
     readonly property real pageWidth: (backend.data.paper === "A4" ? 210 : 148) * 96 / 25.4
-    readonly property real scale: zoom || Math.min((desk.width-48) / pageWidth, (desk.height-48) * backend.ratio / pageWidth)
+    readonly property real scale: zoom || Math.max(.05, Math.min((desk.width-48) / pageWidth, (desk.height-48) * backend.ratio / pageWidth))
     statusText: notice || (backend.data.paper + "    " + backend.pages + " 页     正文 " + backend.data.body.length + " 字符     " + backend.lines + " 行")
     detailText: backend.problems.length ? "印前检查  ·  " + backend.problems.length + " 个问题" : "印前检查通过"
     function changeZoom(value) { zoom=Math.min(2, Math.max(.25,value)) }
